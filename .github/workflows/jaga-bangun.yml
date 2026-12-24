@@ -1,0 +1,28 @@
+# Membuka aplikasi Streamlit beberapa kali sehari supaya tidak tidur (batasnya 12 jam tanpa kunjungan).
+# Alamatnya diisi di GitHub: Settings > Secrets and variables > Actions > Variables > STREAMLIT_URL
+name: Jaga aplikasi tetap bangun
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kunjungi:
+    if: vars.STREAMLIT_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright && playwright install --with-deps chromium
+      - run: python .github/kunjungi.py
+        env:
+          STREAMLIT_URL: ${{ vars.STREAMLIT_URL }}
