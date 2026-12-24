@@ -18,6 +18,7 @@ export function mulai() {
     const j = e.data.args?.jawaban, t = j && menunggu.get(j.id)
     if (t) { menunggu.delete(j.id); t(j) }
   })
+  document.documentElement.classList.add('online')
   kirim('streamlit:componentReady', { apiVersion: 1 })
   kirim('streamlit:setFrameHeight', { height: 800 })
 }

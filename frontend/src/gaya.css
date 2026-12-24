@@ -287,3 +287,6 @@ code{font-size:12px;overflow-wrap:anywhere}
   input:not([type]),input[type=text],select,textarea{font-size:16px}.bawah select,.geser select{font-size:14px}
   .modal tbody td{padding:9px 3px}.geser input[type=range]{height:28px}
 }
+/* versi online: ruang untuk lencana Streamlit di pojok kanan bawah */
+.online .bawah{min-height:48px;padding-right:124px}
+@media(max-height:520px) and (min-width:560px){.online .geser{padding-right:124px}.online .kanan{padding-bottom:56px}}
