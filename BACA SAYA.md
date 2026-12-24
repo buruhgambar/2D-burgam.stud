@@ -52,11 +52,13 @@ Tombol **Laporan** membuka pilihan isi: data model, hasil analisis, ringkasan de
 
 ## Versi online (Streamlit)
 
+Alamat: https://burgamstud.streamlit.app/
+
 - `streamlit_app.py` memasang tampilan yang sama di dalam Streamlit. Coba di PC lewat `coba versi online.bat`.
 - Tiap pengunjung punya analisis sendiri. Paling banyak dua analisis berjalan bersamaan; berikutnya menunggu giliran. Satu analisis paling lama 10 menit, dan model paling banyak sekitar 2.600 titik jaring.
 - Proyek versi online tersimpan di browser masing-masing, tidak di server. Untuk pindah perangkat, pakai **File > Kirim salinan ke Unduhan**, lalu **Ambil dari berkas lain** di perangkat baru.
 - Setelah kode tampilan diubah, jalankan `npm run build` di folder `frontend` sebelum push, karena Streamlit memakai isi `frontend/dist`.
-- `.github/workflows/uji.yml` menjalankan semua uji di Linux setiap push. `.github/workflows/jaga-bangun.yml` membuka aplikasi tiap 6 jam supaya tidak tidur; alamatnya diisi di GitHub: Settings > Secrets and variables > Actions > Variables, dengan nama `STREAMLIT_URL`.
+- `.github/workflows/uji.yml` menjalankan semua uji di Linux setiap push. `.github/workflows/jaga-bangun.yml` membuka aplikasi tiap 6 jam supaya tidak tidur; alamatnya tertulis di berkas itu.
 
 ## Isi folder
 
