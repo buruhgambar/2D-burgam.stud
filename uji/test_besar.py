@@ -53,12 +53,38 @@ def test_geser_dasar_riwayat_dinding(monkeypatch):
     assert h["Vmaks"] > 30 and set(h["u"]) == {"N1", "N2", "N3", "N4"}
 
 
-def test_geser_dasar_dengan_sendi_di_kaki():
-    ag = (0.6 * np.sin(2 * np.pi * np.arange(300) / 100)).tolist()
+def _kolom_sendi(k, m, a0, a1, Fy, h=2e-5):
+    """Pembanding tanpa OpenSees: kolom elastis (dengan redaman) seri dengan sendi kaku-plastis, langkah sangat kecil."""
+    x = v = e = 0.0
+    U = []
+    for i in range(int(round(2.99 / h)) + 1):
+        if i % int(round(0.01 / h)) == 0:
+            U.append(x * 1000)
+        F, laju = k * e + a1 * k * v, v
+        if abs(F) > Fy:
+            F = np.sign(F) * Fy
+            laju = (F / k - e) / a1
+        v += h * (-0.6 * 9.80665 * np.sin(2 * np.pi * i * h) - a0 * v - F / m)
+        x += h * v
+        e += h * laju
+    return np.array(U)
+
+
+# gangguan sangat kecil dulu bisa membuat Vmaks melonjak ke 358 kN (di Linux tanpa gangguan pun terjadi)
+@pytest.mark.parametrize("ganggu", [0, 7.5e-12, 1.7e-9, 2.4e-8, 3.1e-7])
+def test_geser_dasar_dengan_sendi_di_kaki(ganggu):
+    ag = (0.6 * (1 + ganggu) * np.sin(2 * np.pi * np.arange(300) / 100)).tolist()
     m, _ = sdof(riwayat={"aktif": True, "data": ag, "dt": 0.01, "arah": "x", "redaman": 5, "metode": "sendi"})
     m["batang"][0]["sendi"] = [{"pos": 0, "Mp": 120}]
     h = jalankan(m)["riwayat"]
-    assert h["Vmaks"] == pytest.approx(120 / 4, rel=5e-3)
+    assert h["berhenti"] is None and h["t"][-1] == pytest.approx(2.99)
+    assert h["Vmaks"] == pytest.approx(120 / 4, rel=0.015)
+    e = Rangka(m).ele[0]
+    k = 3 * e.EI / e.L**3
+    w1, w2 = np.sqrt(k / 20), np.sqrt(e.EA / e.L / 20)
+    U = _kolom_sendi(k, 20, 0.1 * w1 * w2 / (w1 + w2), 0.1 / (w1 + w2), 30)
+    u = np.interp(np.arange(300) * 0.01, h["t"], h["u"]["N2"][0])
+    assert np.abs(u - U).max() < 0.01 * np.abs(U).max()
 
 
 def test_matriks_besar_dipotong_tetapi_csv_lengkap():

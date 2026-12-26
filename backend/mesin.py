@@ -14,11 +14,13 @@ from penampang import Galat, beton
 from rangka import G, beban_setara
 
 KAKU = 1e3              # kekakuan awal sendi plastis relatif terhadap 4EI/L
+KAKU_WAKTU = 1e2        # untuk riwayat waktu: 1e3 membuat langkah saat sendi berbalik arah tidak stabil
 
 
 class Model:
-    def __init__(self, R, metode="elastik", geometri="Linear", ndiv=1, B=None, Naksial=None):
+    def __init__(self, R, metode="elastik", geometri="Linear", ndiv=1, B=None, Naksial=None, kaku=KAKU):
         """R: Rangka. B: daftar beban batang, supaya titik diskret beban menjadi node."""
+        self.kaku = kaku
         self.R, self.metode = R, metode
         self.sendi, self.seksi, self.jangkar, self.peringatan = [], {}, {}, []
         self.budak = {}                      # node yang diikat ke node tumpuan; reaksinya harus ikut dijumlah
@@ -175,7 +177,7 @@ class Model:
         if min(Mp, Mn) <= 0:
             raise Galat(f"Momen plastis sendi di batang {e.id} nol. Isi Mp, fy, atau Z penampangnya, "
                         "atau periksa gaya aksialnya.")
-        K = KAKU * 4 * e.EI / e.L
+        K = self.kaku * 4 * e.EI / e.L
         b = max(float(h.get("alfa") or 0) * 6 * e.EI / e.L / K, 1e-8)
         t = self._mat()
         if abs(Mp - Mn) < 1e-3 * Mp:
@@ -558,8 +560,31 @@ def _resultan(e, daftar):
     return float(g[0] + g[3]), float(g[1] + g[4])
 
 
+PERHALUS = (1, 2, 5, 10, 20, 50)
+
+
 def riwayat(R, tetap, massa, atur, omega, lapor):
-    """Riwayat waktu Newmark (percepatan rata-rata) dengan redaman Rayleigh."""
+    """Riwayat waktu; bila ada langkah yang tidak konvergen, seluruhnya diulang dengan langkah lebih halus.
+
+    Satu langkah sengaja tidak dibagi di tengah jalan: node jaring yang tidak bermassa lalu berosilasi
+    semu dan gaya geser dasarnya bisa melonjak belasan kali lipat.
+    """
+    hasil, henti = None, []
+    for bagi in PERHALUS:
+        h = _riwayat(R, tetap, massa, atur, omega, lapor, bagi)
+        if h is None:                        # jumlah langkah melewati batas
+            break
+        hasil = h
+        if not h["berhenti"]:
+            break
+        henti.append(h["berhenti"])
+        if len(henti) > 2 and len(set(henti[-3:])) == 1:       # selalu berhenti di saat yang sama: strukturnya memang runtuh
+            break
+    return hasil
+
+
+def _riwayat(R, tetap, massa, atur, omega, lapor, bagi):
+    """Newmark percepatan rata-rata dengan redaman Rayleigh dan langkah seragam Δt/bagi."""
     metode = atur.get("metode", "elastik")
     geo = "PDelta" if atur.get("pdelta") else "Linear"
     ag = np.array(atur.get("data") or [], float)
@@ -574,7 +599,7 @@ def riwayat(R, tetap, massa, atur, omega, lapor):
     dof = {"x": 1, "y": 2}[atur.get("arah", "x")]
     F0, B0 = R.beban(tetap)
     ndiv = int(atur.get("ndiv") or 4)
-    m = Model(R, metode, geo, ndiv, [B0], _aksial(R, F0, B0))
+    m = Model(R, metode, geo, ndiv, [B0], _aksial(R, F0, B0), KAKU_WAKTU)
     massa(m)
     siapkan()
     if np.any(F0) or any(B0):
@@ -596,6 +621,11 @@ def riwayat(R, tetap, massa, atur, omega, lapor):
     dt = min(float(atur.get("dtHitung") or dtg), dtg)
     bebas = float(atur.get("ekor") or 0)
     n = int(round(((len(ag) - 1) * dtg + bebas) / dt))
+    if bagi > 1:
+        dt, n = dt / bagi, n * bagi
+        if n > 60000:
+            ops.wipe()
+            return None
     if n > 60000:
         raise Galat("Jumlah langkah waktu terlalu banyak. Perbesar Δt hitung.")
     siapkan(1e-8, 30)
@@ -618,11 +648,8 @@ def riwayat(R, tetap, massa, atur, omega, lapor):
     for i in range(1, n + 1):
         ok = ops.analyze(1, dt)
         if ok != 0:
-            for a in ALGORITMA[1:]:
-                ops.algorithm(*a)
-                ok = ops.analyze(20, dt / 20) if a[0] == "KrylovNewton" else ops.analyze(1, dt)
-                if ok == 0:
-                    break
+            ops.algorithm("Newton", "-initialThenCurrent")
+            ok = ops.analyze(1, dt)
             ops.algorithm("Newton")
         if ok != 0:
             berhenti = f"Riwayat waktu berhenti pada t = {i * dt:.2f} s karena tidak konvergen.".replace(".", ",", 1)

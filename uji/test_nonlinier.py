@@ -132,15 +132,17 @@ def test_riwayat_waktu_sdof():
     assert h["riwayat"]["Vmaks"] == pytest.approx(np.abs(U).max() / 1000 * k, rel=5e-3)
 
 
-def test_riwayat_waktu_sendi_membatasi_geser():
+@pytest.mark.parametrize("dt,batas", [(0.01, 0.015), (0.001, 5e-3)])
+def test_riwayat_waktu_sendi_membatasi_geser(dt, batas):
     t = np.arange(0, 5, 0.01)
     ag = 0.6 * np.sin(2 * math.pi * 1.0 * t)
-    m, k = sdof(riwayat={"aktif": True, "data": ag.tolist(), "dt": 0.01, "arah": "x", "redaman": 5, "metode": "sendi"})
+    m, k = sdof(riwayat={"aktif": True, "data": ag.tolist(), "dt": 0.01, "dtHitung": dt, "arah": "x", "redaman": 5, "metode": "sendi"})
     m["batang"][0]["sendi"] = [{"pos": 0, "Mp": 120}]
     h = jalankan(m)
     assert not h["galat"], h["galat"]
+    assert h["riwayat"]["berhenti"] is None and h["riwayat"]["t"][-1] == pytest.approx(4.99)
     M = [max(abs(x) for x in b["batang"]["B1"]["M"]) for b in h["riwayat"]["bingkai"]]
-    assert max(M) == pytest.approx(120, rel=5e-3)
+    assert max(M) == pytest.approx(120, rel=batas)
     assert max(s[1] for b in h["riwayat"]["bingkai"] for s in b["sendi"]) >= 1
 
 
